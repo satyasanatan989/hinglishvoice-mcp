@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HinglishVoice • Narration studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#1d2925;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header,main{max-width:1080px;margin:auto;padding:0 28px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{height:88px;border-bottom:1px solid #dcded7}
+strong{font-size:21px;letter-spacing:-.7px}.mark{display:inline-flex;gap:3px;align-items:center;margin-right:9px;vertical-align:middle}.mark i{width:4px;background:#04795b;border-radius:5px;height:13px}.mark i:nth-child(2){height:27px}.mark i:nth-child(3){height:20px}.mark i:nth-child(4){height:30px}
+h1{font-size:clamp(30px,4vw,46px);font-weight:600;letter-spacing:-1.7px;margin:32px 0 22px}h2{margin:0 0 16px;font-size:19px;letter-spacing:-.4px}
+.grid{display:grid;grid-template-columns:1fr 325px;gap:20px;align-items:start}section{background:white;border:1px solid #dedfd7;border-radius:18px;padding:24px;min-width:0}
+label,summary{font-weight:600;display:block;margin:15px 0 6px}summary{cursor:pointer;color:#07664e;display:list-item}
+textarea,input,button,select,a{font:inherit;color:inherit;border-radius:9px}textarea,input:not([type=checkbox]),select{width:100%;padding:11px;background:#fafbf8;border:1px solid #d7ddd5}
+textarea{line-height:1.7;resize:vertical;min-height:125px;font-size:17px}#src{min-height:145px}#read{font-family:"Nirmala UI",sans-serif}#src,#read{padding:15px}
+button,a{background:#06684f;color:white;padding:12px 18px;font-weight:600;cursor:pointer;border:0;text-decoration:none;display:inline-block}
+button:hover,a:hover{background:#00523c}button:disabled{opacity:.45;cursor:default}button.light{background:#e2f2ea;color:#105f46;font-size:14px;padding:8px 12px}
+small,p{color:#58675f;font-size:14px}small{display:block}p{margin:8px 0 14px}.check{display:flex;align-items:flex-start;gap:7px;font-weight:400;font-size:14px}.check input{margin-top:5px;accent-color:#06684f}
+#state{color:#13634d;font-size:14px}#state:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#34976f;margin-right:8px}
+#result{margin-top:20px}audio{width:100%}#notice{margin:15px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#215b47}#notice.err{color:#aa3324}#bar{accent-color:#04795b;width:100%;height:6px}
+[hidden]{display:none!important}.space{margin-top:18px}#setup{margin-bottom:18px;background:#e3ede5;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center}#setup h2{margin-bottom:3px}
+#style{accent-color:#07664e;padding:0;margin:10px 0}footer{padding:20px 0 34px;color:#69746b;font-size:13px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}aside{grid-row:1}main,header{padding:0 14px}section{padding:17px}header{height:72px}strong{font-size:18px}.row{flex-wrap:wrap}h1{margin:20px 0}#state{font-size:12px}}
+</style>
+<header><strong><span class="mark"><i></i><i></i><i></i><i></i></span>HinglishVoice</strong><span id="state">Local studio</span></header>
+<main><h1>Narration studio</h1>
+<section id="setup" hidden><div><h2>Install the voice model</h2><small>One-time download · 1.55 GB from Hugging Face</small></div><button id="install">Download model</button></section>
+<div class="grid">
+<section><div class="row"><h2>Script</h2><small id="count"></small></div>
+<textarea aria-label="Script" id="src" maxlength="3000" spellcheck="false">Aaj hum food science ka ek raaz decode karenge.</textarea>
+<div class="row space"><label for="read" style="margin:0">Pronunciation</label><button id="preview" class="light">Convert script</button></div>
+<p>Edit the words below to fine-tune how they sound.</p>
+<textarea aria-label="Pronunciation" id="read" spellcheck="false"></textarea>
+<div class="row space"><button id="render">Generate narration</button><small>24 kHz · Mono WAV</small></div>
+<div id="result" hidden><audio controls id="player"></audio><a id="save" download="HinglishVoice.wav">Download WAV</a></div>
+</section>
+<aside><section><h2>Voice</h2><select id="voices" aria-label="Saved voice"></select>
+<details id="details"><summary>Import a voice</summary>
+<p>Use a Voicebox ZIP or a mono or stereo WAV. The first 7.5 seconds become your reference.</p>
+<input id="file" type="file" aria-label="Voice sample" accept=".wav,.zip">
+<label for="name">Voice name</label><input id="name" value="narrator" maxlength="48">
+<label class="check"><input type="checkbox" id="consent">I own this voice or have explicit permission to clone it.</label>
+<button id="import" class="light">Save voice locally</button></details>
+<div class="row space"><label for="style" style="margin:0">Expression</label><small id="level">0.50</small></div>
+<input id="style" type="range" min="0" max="1" step="0.05" value="0.5">
+<div class="row"><small>Subtle</small><small>Expressive</small></div>
+</section>
+<div id="notice" role="status" aria-live="polite"></div><progress hidden id="bar"></progress>
+</aside></div>
+<footer>Audio stays on this computer. Keep the terminal open while you work. Label shared clips as AI-generated.</footer></main>
+<script>
+const $=id=>document.getElementById(id), key=location.hash.slice(1);
+let ready=false,busy=false,previous='';
+async function call(path,body=''){
+ const r=await fetch('/'+path,{method:'POST',headers:{'X-Studio':key},body});
+ if(!r.ok)throw Error((await r.text())||'Reopen the link printed by HinglishVoice.');
+ return path==='render'?r.blob():r.json()
+}
+function controls(){
+ $('render').disabled=busy||!ready||!$('voices').value||!$('read').value.trim();
+ for(const el of document.querySelectorAll('input,textarea,select,button:not(#render)'))el.disabled=busy;
+ $('bar').hidden=!busy
+}
+function tell(msg,err=false){$('notice').textContent=msg;$('notice').className=err?'err':''}
+async function job(msg,fn){if(busy)return;busy=true;controls();tell(msg);
+ try{await fn()}catch(e){tell(e.message,true)}finally{busy=false;controls()}}
+function refresh(s,selected){
+ ready=s.ready;$('setup').hidden=ready;$('state').textContent=ready?'Model installed':'Local studio';
+ $('voices').replaceChildren(...s.voices.map(x=>new Option(x,x)));
+ if(selected)$('voices').value=selected;
+ $('details').open=!s.voices.length;
+ if(!s.voices.length)$('voices').add(new Option('No saved voices',''));
+}
+async function convert(){$('read').value=(await call('preview',$('src').value)).text}
+function count(){$('count').textContent=$('src').value.length+' / 3000'}
+$('src').oninput=()=>{count();$('read').value='';controls();tell('Click Convert script to update pronunciation.')};
+$('read').oninput=controls;
+$('style').oninput=()=>{$('level').textContent=Number($('style').value).toFixed(2)};
+$('preview').onclick=()=>job('Converting…',async()=>{await convert();tell('')});
+$('install').onclick=()=>job('Downloading and verifying model files. See the terminal for progress.',async()=>{refresh(await call('setup'));tell('Model verified.')});
+$('import').onclick=()=>job('Importing…',async()=>{
+ const f=$('file').files[0],n=$('name').value.trim();
+ if(!f||!/[.](wav|zip)$/i.test(f.name))throw Error('Select a WAV or Voicebox ZIP.');
+ if(!/^[a-z0-9_-]{1,48}$/i.test(n))throw Error('Use letters, numbers, hyphen or underscore.');
+ if(!$('consent').checked)throw Error('Confirm you have permission to clone this voice.');
+ refresh(await call('import/'+n+'/'+f.name.split('.').pop().toLowerCase()+'/consent',f),n);
+ $('file').value='';$('consent').checked=false;tell('Voice saved on this computer.')
+});
+$('render').onclick=()=>job('Generating locally on CPU. This may take several minutes.',async()=>{
+ $('player').pause();$('result').hidden=true;
+ const wav=await call('render',JSON.stringify({text:$('read').value,name:$('voices').value,style:+$('style').value}));
+ if(previous)URL.revokeObjectURL(previous);previous=URL.createObjectURL(wav);
+ $('player').src=previous;$('save').href=previous;$('result').hidden=false;tell('Narration ready. Download the WAV before closing the studio.');$('result').scrollIntoView({block:'nearest'})
+});
+count();job('Opening local studio…',async()=>{refresh(await call('status'));await convert();tell('')});
+</script></html>
